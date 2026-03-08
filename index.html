@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BST Visualizer</title>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/ace-builds@1.37.5/src-min-noconflict/ace.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/ace-builds@1.37.5/src-min-noconflict/mode-python.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/ace-builds@1.37.5/src-min-noconflict/theme-one_dark.js"></script>
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js"></script>
+  <style>
+    :root {
+      --bg: #eef2f7;
+      --panel: #f8fafc;
+      --panel-2: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0f766e;
+      --accent-2: #0b5f58;
+      --border: #cbd5e1;
+      --link: #93a8c5;
+      --node: #1d4ed8;
+      --node-stroke: #1e3a8a;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(160deg, #e9f1fb 0%, var(--bg) 45%, #f7f9fc 100%);
+      color: var(--text);
+      font-family: "Segoe UI", Tahoma, sans-serif;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: minmax(280px, var(--left-pane-width, 42%)) 8px minmax(280px, 1fr);
+      width: 100%;
+      height: 100%;
+      gap: 0;
+      padding: 10px;
+    }
+
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+      background: var(--panel);
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .panel-left {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+
+    .panel-right {
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+    }
+
+    .splitter {
+      width: 8px;
+      cursor: col-resize;
+      position: relative;
+      user-select: none;
+      touch-action: none;
+      background: linear-gradient(180deg, #d6e2f0 0%, #c8d6e8 100%);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .splitter::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 2px;
+      height: 52px;
+      border-radius: 999px;
+      background: #8ea4c0;
+      opacity: 0.9;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      background: #f1f5f9;
+    }
+
+    .title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .subtle {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .editor-wrap {
+      display: flex;
+      flex-direction: column;
+      height: calc(100% - 49px);
+      background: var(--panel-2);
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      background: #fcfdff;
+      align-items: center;
+    }
+
+    .class-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      background: #f8fbff;
+    }
+
+    .class-row label {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .class-row input {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      outline: none;
+      background: #ffffff;
+    }
+
+    .class-row select {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      outline: none;
+      background: #ffffff;
+      color: #0f172a;
+    }
+
+    .class-row input:focus {
+      border-color: #7aa7d8;
+      box-shadow: 0 0 0 2px rgba(122, 167, 216, 0.15);
+    }
+
+    .class-row select:focus {
+      border-color: #7aa7d8;
+      box-shadow: 0 0 0 2px rgba(122, 167, 216, 0.15);
+    }
+
+    .help-btn {
+      width: 28px;
+      height: 28px;
+      min-width: 28px;
+      border-radius: 999px;
+      padding: 0;
+      font-size: 14px;
+      line-height: 1;
+      font-weight: 700;
+      border: 1px solid #6b7f99;
+      color: #1f334d;
+      background: #e8eef6;
+    }
+
+    .help-btn:hover {
+      border-color: #4f6582;
+      background: #dbe6f3;
+    }
+
+    button {
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+      font-size: 13px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: var(--accent-2);
+      border-color: var(--accent-2);
+    }
+
+    .status {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #pythonEditor {
+      width: 100%;
+      flex: 1;
+      border: 0;
+      outline: none;
+      background: #282c34;
+    }
+
+    .ace_editor,
+    .ace_gutter {
+      background: #282c34 !important;
+    }
+
+    .viz-wrap {
+      position: relative;
+      width: 100%;
+      height: calc(100% - 49px);
+      background: radial-gradient(circle at top right, #eef7ff 0%, #f8fbff 30%, #ffffff 100%);
+    }
+
+    #tree {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #tree:active {
+      cursor: grabbing;
+    }
+
+    .hint {
+      position: absolute;
+      bottom: 10px;
+      right: 12px;
+      font-size: 12px;
+      color: #5b6c86;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid #d6deea;
+      padding: 5px 8px;
+      border-radius: 999px;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .link {
+      fill: none;
+      stroke: var(--link);
+      stroke-width: 2;
+      stroke-linecap: round;
+    }
+
+    .node circle {
+      fill: var(--node);
+      stroke: var(--node-stroke);
+      stroke-width: 2;
+      r: 16;
+    }
+
+    .node text {
+      fill: white;
+      font-size: 12px;
+      font-weight: 700;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    dialog.help-dialog {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: min(560px, calc(100vw - 24px));
+      padding: 0;
+      box-shadow: 0 14px 36px rgba(2, 6, 23, 0.3);
+    }
+
+    .help-content {
+      padding: 14px 16px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #0f172a;
+      background: #fff;
+    }
+
+    .help-content h3 {
+      margin: 0 0 8px 0;
+      font-size: 16px;
+    }
+
+    .help-content pre {
+      margin: 8px 0 0;
+      padding: 8px 10px;
+      background: #f8fafc;
+      border: 1px solid #dbe5f2;
+      border-radius: 8px;
+      overflow: auto;
+      font-size: 12px;
+    }
+
+    .help-actions {
+      display: flex;
+      justify-content: flex-end;
+      padding: 10px 16px 14px;
+      background: #fff;
+    }
+
+    @media (max-width: 900px) {
+      .app {
+        grid-template-columns: 1fr;
+        grid-template-rows: 50% 50%;
+      }
+
+      .splitter {
+        display: none;
+      }
+
+      .panel-left,
+      .panel-right {
+        border-radius: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="panel panel-left">
+      <header class="panel-header">
+        <div class="title">Python Code</div>
+        <div class="subtle">Shortcut: Ctrl+/ comment toggle</div>
+      </header>
+      <div class="editor-wrap">
+        <div class="class-row">
+          <label for="modeSelect">Visualizer:</label>
+          <select id="modeSelect">
+            <option value="bst">BST</option>
+            <option value="heap" selected>Heap Tree</option>
+          </select>
+          <label for="objectInput">Object name:</label>
+          <input id="objectInput" type="text" value="heap_values" placeholder="Example: heap_values">
+          <button id="helpBtn" class="help-btn" type="button" title="How to use">?</button>
+          <button id="compileBtn" type="button">Compile</button>
+        </div>
+        <div id="pythonEditor"></div>
+      </div>
+    </section>
+
+    <div class="splitter" id="splitter" aria-label="Resize panes" role="separator"></div>
+
+    <section class="panel panel-right">
+      <header class="panel-header">
+        <div class="title-row">
+          <div class="title">Structure Visualization</div>
+          <span class="status" id="statusText">Ready.</span>
+        </div>
+        <div class="subtle">Mode-based rendering</div>
+      </header>
+      <div class="viz-wrap" id="vizWrap">
+        <svg id="tree"></svg>
+        <div class="hint">Drag to move canvas</div>
+      </div>
+    </section>
+  </main>
+  <dialog id="helpDialog" class="help-dialog">
+    <div class="help-content">
+      <h3>How to use this visualizer</h3>
+      <p>1) Paste your Python implementation and object creation code in the editor.</p>
+      <p>2) Pick a <strong>Visualizer</strong> mode and set the object variable name.</p>
+      <p>3) Click <strong>Compile</strong> to run Python and render.</p>
+      <p><strong>BST mode</strong>: object must expose <code>root</code>. Nodes should expose <code>value</code>, <code>left</code>, and <code>right</code>.</p>
+      <p><strong>Heap Tree mode</strong>: object must be a Python list/tuple, like <code>[9, 6, 8, 3, 5]</code>.</p>
+    </div>
+    <div class="help-actions">
+      <button id="helpCloseBtn" type="button">Close</button>
+    </div>
+  </dialog>
+
+  <script>
+    const compileBtn = document.getElementById("compileBtn");
+    const helpBtn = document.getElementById("helpBtn");
+    const helpDialog = document.getElementById("helpDialog");
+    const helpCloseBtn = document.getElementById("helpCloseBtn");
+    const statusText = document.getElementById("statusText");
+    const modeSelect = document.getElementById("modeSelect");
+    const objectInput = document.getElementById("objectInput");
+    const app = document.querySelector(".app");
+    const splitter = document.getElementById("splitter");
+    const svg = d3.select("#tree");
+    const vizWrap = document.getElementById("vizWrap");
+    const codeEditor = ace.edit("pythonEditor");
+
+    const viewport = svg.append("g").attr("class", "viewport");
+    const linkLayer = viewport.append("g").attr("class", "links");
+    const nodeLayer = viewport.append("g").attr("class", "nodes");
+
+    let zoom = null;
+    let latestData = null;
+    let pyodideReadyPromise = null;
+    let isResizing = false;
+
+    const initialCode = `# Heap (array) mode starter:
+heap_values = [9, 6, 8, 3, 5, 7, 2, 1]
+
+# Switch mode + object name to test other structures:
+#
+# class Node:
+#     def __init__(self, value):
+#         self.value = value
+#         self.left = None
+#         self.right = None
+#
+# class BSTree:
+#     def __init__(self):
+#         self.root = None
+#
+# tree = BSTree()
+# tree.root = Node(5)
+#
+`;
+
+    codeEditor.setTheme("ace/theme/one_dark");
+    codeEditor.session.setMode("ace/mode/python");
+    codeEditor.setValue(initialCode, -1);
+    codeEditor.setOptions({
+      fontFamily: "Consolas, 'Courier New', monospace",
+      fontSize: "14px",
+      tabSize: 4,
+      useSoftTabs: true,
+      showPrintMargin: false,
+      wrap: true,
+      highlightActiveLine: true,
+      highlightSelectedWord: true,
+      displayIndentGuides: true,
+      showLineNumbers: true,
+      showGutter: true
+    });
+
+    async function getPyodideInstance() {
+      if (!pyodideReadyPromise) {
+        statusText.textContent = "Loading Python runtime...";
+        pyodideReadyPromise = loadPyodide();
+      }
+      return pyodideReadyPromise;
+    }
+
+    function clearTree(resetStored = true) {
+      if (resetStored) latestData = null;
+      linkLayer.selectAll("*").remove();
+      nodeLayer.selectAll("*").remove();
+    }
+
+    function bstToHierarchy(node) {
+      if (!node) return null;
+      const children = [bstToHierarchy(node.left), bstToHierarchy(node.right)].filter(Boolean);
+      return {
+        name: String(node.value),
+        children
+      };
+    }
+
+    function createZoom() {
+      zoom = d3.zoom()
+        .scaleExtent([0.2, 3])
+        .on("zoom", (event) => {
+          viewport.attr("transform", event.transform);
+        });
+      svg.call(zoom).on("dblclick.zoom", null);
+    }
+
+    function getVizSize() {
+      const rect = vizWrap.getBoundingClientRect();
+      return { width: rect.width, height: rect.height };
+    }
+
+    function fitViewport(width, height) {
+      const bounds = viewport.node().getBBox();
+      if (!Number.isFinite(bounds.width) || !Number.isFinite(bounds.height)) return;
+      const fitScale = Math.max(
+        0.2,
+        Math.min(1.2, 0.85 / Math.max(bounds.width / width || 1, bounds.height / height || 1))
+      );
+      const tx = width / 2 - (bounds.x + bounds.width / 2) * fitScale;
+      const ty = 50 - bounds.y * fitScale;
+      svg.call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(fitScale));
+    }
+
+    function renderBinaryTree(treeRoot) {
+      clearTree(false);
+      if (!treeRoot) return 0;
+      const { width, height } = getVizSize();
+
+      const root = d3.hierarchy(bstToHierarchy(treeRoot));
+      const layout = d3.tree().nodeSize([70, 90]);
+      layout(root);
+
+      const nodes = root.descendants();
+      const links = root.links();
+      const diagonal = d3.linkVertical().x((d) => d.x).y((d) => d.y);
+
+      nodes.forEach((d) => {
+        d.x += width / 2;
+        d.y += 70;
+      });
+
+      linkLayer
+        .selectAll("path")
+        .data(links)
+        .join("path")
+        .attr("class", "link")
+        .attr("d", (d) => diagonal({ source: d.source, target: d.target }));
+
+      nodeLayer
+        .selectAll("g")
+        .data(nodes)
+        .join("g")
+        .attr("class", "node")
+        .attr("transform", (d) => `translate(${d.x},${d.y})`)
+        .call((g) => {
+          g.append("circle");
+          g.append("text").text((d) => d.data.name);
+        });
+
+      fitViewport(width, height);
+      return nodes.length;
+    }
+
+    function heapArrayToTree(values) {
+      if (!Array.isArray(values) || !values.length) return null;
+      const nodes = values.map((value) => (
+        value === null || value === undefined ? null : { value, left: null, right: null }
+      ));
+      for (let i = 0; i < nodes.length; i += 1) {
+        if (!nodes[i]) continue;
+        const leftIdx = 2 * i + 1;
+        const rightIdx = 2 * i + 2;
+        if (leftIdx < nodes.length) nodes[i].left = nodes[leftIdx];
+        if (rightIdx < nodes.length) nodes[i].right = nodes[rightIdx];
+      }
+      return nodes[0];
+    }
+
+    function renderHeap(values) {
+      return renderBinaryTree(heapArrayToTree(values));
+    }
+
+    function renderLatest() {
+      if (!latestData) return;
+      if (latestData.mode === "bst") renderBinaryTree(latestData.payload);
+      if (latestData.mode === "heap") renderHeap(latestData.payload);
+    }
+
+    function buildPythonScript(mode, source, objectName) {
+      const commonPrefix = `
+import json
+
+namespace = {}
+source_code = ${JSON.stringify(source)}
+object_name = ${JSON.stringify(objectName)}
+exec(source_code, namespace, namespace)
+
+if object_name not in namespace:
+    raise NameError(f'Object "{object_name}" not found.')
+
+obj = namespace[object_name]
+
+def _safe_value(v):
+    try:
+        json.dumps(v)
+        return v
+    except TypeError:
+        return str(v)
+`;
+
+      if (mode === "heap") {
+        return `${commonPrefix}
+if not isinstance(obj, (list, tuple)):
+    raise TypeError(f'Object "{object_name}" must be a list/tuple for Heap mode.')
+json.dumps([_safe_value(v) for v in obj])
+`;
+      }
+
+      if (mode === "bst") {
+        return `${commonPrefix}
+if not hasattr(obj, "root"):
+    raise AttributeError(f'Object "{object_name}" must have a root attribute for BST mode.')
+
+def _node_to_dict(node, seen):
+    if node is None:
+        return None
+    marker = id(node)
+    if marker in seen:
+        raise ValueError("Cycle detected in tree pointers.")
+    seen.add(marker)
+    if not hasattr(node, "value"):
+        raise AttributeError("Each node must have a value attribute.")
+    return {
+        "value": _safe_value(getattr(node, "value")),
+        "left": _node_to_dict(getattr(node, "left", None), seen),
+        "right": _node_to_dict(getattr(node, "right", None), seen),
+    }
+
+root = getattr(obj, "root")
+json.dumps(_node_to_dict(root, set()))
+`;
+      }
+
+      return `${commonPrefix}
+raise ValueError("Unknown visualizer mode.")
+`;
+    }
+
+    async function compileAndReset() {
+      const mode = modeSelect.value;
+      const objectName = objectInput.value.trim();
+      if (!objectName) {
+        clearTree();
+        statusText.textContent = "Enter an object name (example: tree or heap_values).";
+        return;
+      }
+
+      const source = codeEditor.getValue();
+
+      try {
+        compileBtn.disabled = true;
+        statusText.textContent = "Running Python...";
+        const pyodide = await getPyodideInstance();
+        const pythonScript = buildPythonScript(mode, source, objectName);
+        const jsonText = await pyodide.runPythonAsync(pythonScript);
+        const payload = JSON.parse(jsonText);
+
+        let nodeCount = 0;
+        if (mode === "bst") nodeCount = renderBinaryTree(payload);
+        if (mode === "heap") nodeCount = renderHeap(payload);
+
+        if (nodeCount === 0) {
+          clearTree();
+          statusText.textContent = "No nodes to visualize.";
+          return;
+        }
+
+        latestData = { mode, payload };
+        statusText.textContent = `Compiled ${nodeCount} node${nodeCount === 1 ? "" : "s"} (${mode.toUpperCase()}).`;
+      } catch (error) {
+        clearTree();
+        statusText.textContent = `Compile error: ${String(error.message || error)}`;
+      } finally {
+        compileBtn.disabled = false;
+      }
+    }
+
+    compileBtn.addEventListener("click", compileAndReset);
+    modeSelect.addEventListener("change", () => {
+      if (modeSelect.value === "heap") {
+        objectInput.value = "heap_values";
+        objectInput.placeholder = "Example: heap_values";
+      } else {
+        objectInput.value = "tree";
+        objectInput.placeholder = "Example: tree";
+      }
+    });
+    helpBtn.addEventListener("click", () => helpDialog.showModal());
+    helpCloseBtn.addEventListener("click", () => helpDialog.close());
+    helpDialog.addEventListener("click", (event) => {
+      const rect = helpDialog.getBoundingClientRect();
+      const inside = event.clientX >= rect.left && event.clientX <= rect.right
+        && event.clientY >= rect.top && event.clientY <= rect.bottom;
+      if (!inside) helpDialog.close();
+    });
+
+    function applyPaneWidth(clientX) {
+      const rect = app.getBoundingClientRect();
+      const minLeft = 280;
+      const minRight = 280;
+      const splitterWidth = 8;
+      const maxLeft = rect.width - minRight - splitterWidth;
+      const nextLeft = Math.max(minLeft, Math.min(clientX - rect.left, maxLeft));
+      app.style.setProperty("--left-pane-width", `${nextLeft}px`);
+      codeEditor.resize();
+      renderLatest();
+    }
+
+    splitter.addEventListener("pointerdown", (event) => {
+      if (window.matchMedia("(max-width: 900px)").matches) return;
+      isResizing = true;
+      splitter.setPointerCapture(event.pointerId);
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+    });
+
+    splitter.addEventListener("pointermove", (event) => {
+      if (!isResizing) return;
+      applyPaneWidth(event.clientX);
+    });
+
+    function stopResizing() {
+      isResizing = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    }
+
+    splitter.addEventListener("pointerup", stopResizing);
+    splitter.addEventListener("pointercancel", stopResizing);
+
+    window.addEventListener("resize", () => {
+      renderLatest();
+      codeEditor.resize();
+    });
+
+    createZoom();
+    compileAndReset();
+  </script>
+</body>
+</html>
